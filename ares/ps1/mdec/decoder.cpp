@@ -1,24 +1,87 @@
-auto MDEC::decodeMacroblock() -> bool {
-  io.decodeBlock = 4;
-  if(status.outputDepth <= 1) {
-    if(!decodeBlock(block.y0)) return false;
-    convertY(output, block.y0);
-    writeBlock();
-  } else {
-    if(!decodeBlock(block.cr)) return false;
-    io.decodeBlock = 5;
-    if(!decodeBlock(block.cb)) return false;
-    s16* luma[] = {block.y0, block.y1, block.y2, block.y3};
-    for(u32 index : range(4)) {
-      io.decodeBlock = index;
-      if(!decodeBlock(luma[index])) return false;
-      u32 bx = (index & 1) * 8;
-      u32 by = (index >> 1) * 8;
-      convertYUV(output, luma[index], bx, by);
-      writeBlock(bx, by);
+auto MDEC::decodeMacroblock() -> void {
+  u32 halfBlock = status.outputDepth == 3 ? 16 : 24;
+  bool color = status.outputDepth >= 2;
+
+  while(true) {
+    switch(io.phase) {
+    case Phase::Begin:
+      io.decodeBlock = 4;
+      io.phase = Phase::Input;
+      [[fallthrough]];
+
+    case Phase::Input: {
+      prefetchInput();
+      bool available = prefetch.ready || io.remaining == 0;
+      if(!available || fifo.pendingOutput.size() > halfBlock + 1) return step(128);
+      status.currentBlock = io.decodeBlock;
+      if(!prefetch.ready) {
+        io.phase = Phase::Flush;
+        break;
+      }
+      s16* target = currentBlock();
+      for(u32 index : range(64)) target[index] = prefetch.coefficient[index];
+      prefetch.ready = 0;
+      prefetch.block = color ? (prefetch.block + 1) % 6 : 4;
+      io.phase = color && io.decodeBlock == 4 ? Phase::ChromaDrain : Phase::Delay;
+      break;
+    }
+
+    case Phase::ChromaDrain:
+      if(fifo.pendingOutput.size() > halfBlock / 2 + 1) return step(128);
+      io.phase = Phase::Delay;
+      [[fallthrough]];
+
+    case Phase::Delay:
+      io.phase = Phase::Transform;
+      return step(448);
+
+    case Phase::Transform:
+      decodeBlock(currentBlock());
+      if(color && io.decodeBlock >= 4) {
+        io.decodeBlock = io.decodeBlock == 4 ? 5 : 0;
+        io.phase = Phase::Input;
+        break;
+      }
+      io.phase = Phase::Output;
+      if(color) {
+        u32 bx = (io.decodeBlock & 1) * 8;
+        u32 by = (io.decodeBlock >> 1) * 8;
+        convertYUV(output, currentBlock(), bx, by);
+        writeBlock(bx, by);
+      } else {
+        convertY(output, currentBlock());
+        writeBlock();
+      }
+      [[fallthrough]];
+
+    case Phase::Output:
+      if(!drainBlock()) return step(128);
+      if(color && io.decodeBlock < 3) {
+        io.decodeBlock++;
+        io.phase = Phase::Input;
+        break;
+      }
+      if(io.remaining == 0 && !prefetch.ready) {
+        io.phase = Phase::Flush;
+        break;
+      }
+      io.phase = Phase::Begin;
+      return step(128);
+
+    case Phase::Flush:
+      if(fifo.pendingOutput.size() > halfBlock + 1) return step(128);
+      status.currentBlock = 4;
+      io.mode = Mode::DrainOutput;
+      io.phase = Phase::Begin;
+      return step(128);
     }
   }
-  return !io.resetPending;
+}
+
+auto MDEC::currentBlock() -> s16* {
+  if(status.outputDepth <= 1) return block.y0;
+  s16* blocks[] = {block.y0, block.y1, block.y2, block.y3, block.cr, block.cb};
+  return blocks[io.decodeBlock];
 }
 
 auto MDEC::writeBlock(u32 bx, u32 by) -> void {
@@ -37,7 +100,7 @@ auto MDEC::writeBlock(u32 bx, u32 by) -> void {
       u32 f = nibble(output[index + 5]) << 20;
       u32 g = nibble(output[index + 6]) << 24;
       u32 h = nibble(output[index + 7]) << 28;
-      writeOutputFifo(a | b | c | d | e | f | g | h);
+      fifo.blockOutput.write(a | b | c | d | e | f | g | h);
     }
   }
 
@@ -48,7 +111,7 @@ auto MDEC::writeBlock(u32 bx, u32 by) -> void {
       u32 b = output[index + 1] <<  8;
       u32 c = output[index + 2] << 16;
       u32 d = output[index + 3] << 24;
-      writeOutputFifo(a | b | c | d);
+      fifo.blockOutput.write(a | b | c | d);
     }
   }
 
@@ -68,7 +131,7 @@ auto MDEC::writeBlock(u32 bx, u32 by) -> void {
       u32 source = (by + index / 8) * 16 + bx + index % 8;
       u32 a = pack(output[source + 0]) <<  0 | status.outputMaskBit << 15;
       u32 b = pack(output[source + 1]) << 16 | status.outputMaskBit << 31;
-      writeOutputFifo(a | b);
+      fifo.blockOutput.write(a | b);
     }
   }
 
@@ -88,23 +151,24 @@ auto MDEC::writeBlock(u32 bx, u32 by) -> void {
           break;
         case 1:
           rgb |= pixel(index) << 24;
-          writeOutputFifo(rgb);
+          fifo.blockOutput.write(rgb);
           rgb = pixel(index++) >> 8;
           break;
         case 2:
           rgb |= pixel(index) << 16;
-          writeOutputFifo(rgb);
+          fifo.blockOutput.write(rgb);
           rgb = pixel(index++) >> 16;
           break;
         case 3:
           rgb |= pixel(index++) << 8;
-          writeOutputFifo(rgb);
+          fifo.blockOutput.write(rgb);
           break;
       }
       state = state + 1 & 3;
     }
   }
 
+  drainBlock();
 }
 
 
@@ -143,30 +207,10 @@ auto MDEC::prefetchInput() -> void {
   }
 }
 
-auto MDEC::decodeBlock(s16 target[64]) -> bool {
-  u32 halfBlock = status.outputDepth == 3 ? 16 : 24;
-  while(!io.resetPending) {
-    prefetchInput();
-    bool available = prefetch.ready || io.remaining == 0;
-    if(available && fifo.pendingOutput.size() <= halfBlock + 1) break;
-    step(128);
-  }
-  if(io.resetPending) return false;
-  status.currentBlock = io.decodeBlock;
-  if(!prefetch.ready) return false;
-  for(u32 index : range(64)) target[index] = prefetch.coefficient[index];
-  prefetch.ready = 0;
-  prefetch.block = status.outputDepth <= 1 ? 4 : (prefetch.block + 1) % 6;
-  if(status.outputDepth >= 2 && io.decodeBlock == 4) {
-    while(!io.resetPending && fifo.pendingOutput.size() > halfBlock / 2 + 1) step(128);
-  }
-  if(io.resetPending) return false;
-  step(448);
-  if(io.resetPending) return false;
+auto MDEC::decodeBlock(s16 target[64]) -> void {
   s16 array[64];
   decodeIDCT<0>(target, array);
   decodeIDCT<1>(array, target);
-  return true;
 }
 
 template<u32 Pass>

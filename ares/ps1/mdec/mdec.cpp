@@ -27,17 +27,7 @@ auto MDEC::main() -> void {
   }
   if(io.mode == Mode::Idle) { step(128); return; }
 
-  if(io.mode == Mode::DecodeMacroblock) {
-    bool decoded = decodeMacroblock();
-    if(io.resetPending) return;
-    if(!decoded || (io.remaining == 0 && !prefetch.ready)) {
-      u32 halfBlock = status.outputDepth == 3 ? 16 : 24;
-      while(!io.resetPending && fifo.pendingOutput.size() > halfBlock + 1) step(128);
-      if(io.resetPending) return;
-      status.currentBlock = 4;
-      io.mode = Mode::DrainOutput;
-    }
-  }
+  if(io.mode == Mode::DecodeMacroblock) return decodeMacroblock();
 
   step(128);
 }
@@ -58,6 +48,7 @@ auto MDEC::power(bool reset) -> void {
   fifo.inputBuffer.flush();
   fifo.output.flush();
   fifo.pendingOutput.flush();
+  fifo.blockOutput.flush();
   status = {};
   io.mode = Mode::Idle;
   io.resetPending = 0;
@@ -65,6 +56,7 @@ auto MDEC::power(bool reset) -> void {
   io.outputWord = 0;
   io.remaining = 0;
   io.decodeBlock = 4;
+  io.phase = Phase::Begin;
   prefetch = {};
   prefetch.block = 4;
   for(auto& v : block.luma) v = 0;

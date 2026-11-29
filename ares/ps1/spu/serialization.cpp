@@ -143,7 +143,7 @@ auto SPU::serialize(serializer& s) -> void {
     s(v.release.exponential);
     s(v.release.rate);
 
-    s((u32&)v.adsr.phase);
+    s(v.adsr.phase);
     s(v.adsr.volume);
     s(v.adsr.lastVolume);
     s(v.adsr.target);

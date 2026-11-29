@@ -29,7 +29,7 @@ auto Disc::serialize(serializer& s) -> void {
   s(audio.volume);
   s(audio.volumeLatch);
 
-  s((u32&)cdda.playMode);
+  s(cdda.playMode);
   s(cdda.sample.left);
   s(cdda.sample.right);
 

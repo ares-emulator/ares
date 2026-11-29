@@ -12,9 +12,10 @@ struct MDEC : Thread, Memory::Interface {
   auto step(u32 cycles) -> void;
 
   //decoder.cpp
-  auto decodeMacroblock() -> bool;
+  auto decodeMacroblock() -> void;
+  auto currentBlock() -> s16*;
   auto writeBlock(u32 bx = 0, u32 by = 0) -> void;
-  auto decodeBlock(s16 block[64]) -> bool;
+  auto decodeBlock(s16 block[64]) -> void;
   auto prefetchInput() -> void;
   template<u32 Pass> auto decodeIDCT(s16 source[64], s16 target[64]) -> void;
   auto convertY(u32 output[64], s16 luma[64]) -> void;
@@ -38,6 +39,7 @@ struct MDEC : Thread, Memory::Interface {
 
   auto readInputFifo() -> maybe<u16>;
   auto writeOutputFifo(u32 data) -> void;
+  auto drainBlock() -> bool;
   auto refillOutputFifo() -> void;
 
   //serialization.cpp
@@ -48,6 +50,7 @@ struct MDEC : Thread, Memory::Interface {
     queue<u16[64]> inputBuffer;
     queue<u32[32]> output;
     queue<u32[48]> pendingOutput;
+    queue<u32[48]> blockOutput;
   } fifo;
 
   struct Status {
@@ -65,6 +68,7 @@ struct MDEC : Thread, Memory::Interface {
   u32 output[256];
 
   enum Mode : u32 { Idle, DecodeMacroblock, SetQuantTable, SetScaleTable, DrainOutput };
+  enum Phase : u32 { Begin, Input, ChromaDrain, Delay, Transform, Output, Flush };
 
   struct IO {
     Mode mode;
@@ -73,6 +77,7 @@ struct MDEC : Thread, Memory::Interface {
     n32  outputWord;
     n32  remaining;
     n3   decodeBlock;
+    Phase phase;
   } io;
 
   struct Prefetch {

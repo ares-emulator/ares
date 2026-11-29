@@ -13,7 +13,7 @@ auto GPU::serialize(serializer& s) -> void {
   s(display.previous.width);
   s(display.previous.height);
 
-  s((u32&)io.mode);
+  s(io.mode);
   s(io.field);
   s(io.displayField);
   s(io.hcounter);
@@ -131,6 +131,7 @@ auto GPU::serialize(serializer& s) -> void {
   s(scanout.hasPrevPixel);
   s(scanout.prevPixelStart);
   s(scanout.prevPixelColor);
+  s(refreshed);
   if(s.reading()) {
     pendingTextureTiming = false;
     scanout.accurate = pixelAccuracySetting->value();

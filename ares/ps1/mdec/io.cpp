@@ -177,12 +177,14 @@ auto MDEC::writeWord(u32 address, u32 value) -> void {
       io.offset = 0;
       io.outputWord = 0;
       io.decodeBlock = 4;
+      io.phase = Phase::Begin;
       prefetch = {};
       prefetch.block = 4;
       fifo.input.flush();
       fifo.inputBuffer.flush();
       fifo.output.flush();
       fifo.pendingOutput.flush();
+      fifo.blockOutput.flush();
       io.resetPending = 1;
 
       status.remaining     = 0;
@@ -227,11 +229,17 @@ auto MDEC::readInputFifo() -> maybe<u16> {
 
 
 auto MDEC::writeOutputFifo(u32 data) -> void {
-  u32 blockWords = status.outputDepth == 3 ? 32 : status.outputDepth == 2 ? 48 : status.outputDepth == 1 ? 16 : 8;
-  while(!io.resetPending && fifo.pendingOutput.size() >= blockWords) step(128);
-  if(io.resetPending) return;
   fifo.pendingOutput.write(data);
-  if(!io.resetPending) refillOutputFifo();
+  refillOutputFifo();
+}
+
+auto MDEC::drainBlock() -> bool {
+  u32 blockWords = status.outputDepth == 3 ? 32 : status.outputDepth == 2 ? 48 : status.outputDepth == 1 ? 16 : 8;
+  while(!fifo.blockOutput.empty()) {
+    if(fifo.pendingOutput.size() >= blockWords) return false;
+    writeOutputFifo(*fifo.blockOutput.read());
+  }
+  return true;
 }
 
 auto MDEC::refillOutputFifo() -> void {

@@ -25,7 +25,7 @@ auto SPU::writeRAM(u32 address, u16 data) -> void {
 }
 
 auto SPU::readDMA() -> u32 {
-  while(fifo.empty() && transfer.mode == 3) dma.step(16);
+  while(fifo.empty() && transfer.mode == 3 && !scheduler.synchronizing()) dma.step(16);
   if(fifo.empty()) fifoReadBlock();
   n32    data = fifo.read(0) <<  0;
   data |= fifo.read(0) << 16;
@@ -34,7 +34,7 @@ auto SPU::readDMA() -> u32 {
 }
 
 auto SPU::writeDMA(u32 data) -> void {
-  while(fifo.full() && transfer.mode == 2) dma.step(16);
+  while(fifo.full() && transfer.mode == 2 && !scheduler.synchronizing()) dma.step(16);
   if(fifo.full()) fifoWriteBlock();
   fifo.write(data >>  0);
   fifo.write(data >> 16);
