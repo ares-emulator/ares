@@ -301,8 +301,17 @@ auto DMA::Channel::transferChain() -> void {
                           + bus.calcAccessTime<true,true>(0x1f801c00, 4); break;
   }
 
+  bool busError = false;
+
   do {
-    n32 data = cpu.ram.readWord(address & 0xfffffc);
+    u32 source = address & 0xfffffc;
+    if(unlikely(source > memory.ramLimit && source <= 0x007f'ffff)) {
+      busError = true;
+      clocks += clocksPerWord;
+      break;
+    }
+
+    n32 data = cpu.ram.readWord(source);
     address += 4;
 
     if(!chain.length) {
@@ -332,8 +341,11 @@ auto DMA::Channel::transferChain() -> void {
   dma.step(clocks);
 
   this->address = address;
-  if(address & 0x800000) {
-    if((address & 0xffffff) != 0xffffff) dma.irq.force = 1;
+  if(busError || address & 0x800000) {
+    if(busError || (address & 0xffffff) != 0xffffff) {
+      dma.irq.force = 1;
+      dma.irq.poll();
+    }
     enable = 0;
     trigger = 0;
     dma.enabledMask &= ~(1 << id);
