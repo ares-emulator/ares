@@ -73,8 +73,8 @@ auto NCR53CF96::read(u32 address) -> n8 {
   case 0x4: return phaseBits() | (terminalCount ? 0x10 : 0) | (intr ? 0x80 : 0);
   case 0x5: {
     n8 value = intr;
+    if(intr) seqStep = 0;
     intr = 0;
-    seqStep = seqStep;
     updateIRQ();
     return value;
   }
