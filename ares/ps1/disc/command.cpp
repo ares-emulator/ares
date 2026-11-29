@@ -148,6 +148,7 @@ auto Disc::executeCommand(u8 operation) -> void {
   case 0x1b: commandReadS(); break;
   case 0x1c: commandReset(); break;
   case 0x1e: commandReadToc(); break;
+  case 0x1f: commandInvalid(); break;
   case range48(0x20, 0x4f): commandInvalid(); break;
   case range8(0x50, 0x57): commandInvalid(); break;  //secret unlock commands
   default:
@@ -564,7 +565,7 @@ auto Disc::commandSetMode() -> void {
   n8 data = fifo.parameter.read(0);
 
   if(data.bit(7) != drive.mode.speed) {
-    drive.seekDelay = 80 << drive.mode.speed;
+    drive.seekDelay = 80;
   }
 
   drive.mode.cdda       = data.bit(0);
