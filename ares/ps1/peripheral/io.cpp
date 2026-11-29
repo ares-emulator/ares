@@ -100,7 +100,11 @@ auto Peripheral::readHalf(u32 address) -> u32 {
 
   if(address == 0x1f80'1042 || address == 0x1f80'104c) return 0;
 
-  if(address == 0x1f80'1050 || address == 0x1f80'1052 || address == 0x1f80'1054 || address == 0x1f80'1056) return 0;
+  if(address == 0x1f80'1054) return sioStatus() & 0xffff;
+
+  if(address == 0x1f80'1056) return sioStatus() >> 16;
+
+  if(address == 0x1f80'1050 || address == 0x1f80'1052) return 0;
 
   if(address == 0x1f80'1058) return io.sioMode;
 
@@ -241,17 +245,25 @@ auto Peripheral::writeHalf(u32 address, u32 value) -> void {
 
   if(address == 0x1f80'1042 || address == 0x1f80'1044 || address == 0x1f80'1046 || address == 0x1f80'104c) return;
 
-  if(address == 0x1f80'1050 || address == 0x1f80'1052 || address == 0x1f80'1054 || address == 0x1f80'1056) return;
+  if(address == 0x1f80'1050) { io.sioTransmitPending = 1; return; }
+
+  if(address == 0x1f80'1052 || address == 0x1f80'1054 || address == 0x1f80'1056) return;
 
   if(address == 0x1f80'1058) { io.sioMode = data.bit(0,7); return; }
 
   if(address == 0x1f80'105a) {
     io.sioControl = data & 0x1faf;
+    if(data.bit(4) || data.bit(6)) {
+      io.sioInterruptRequest = 0;
+      interrupt.lower(Interrupt::SIO);
+    }
     if(data.bit(6)) {
       io.sioControl = 0;
       io.sioMode = 0;
       io.sioBaudrateReloadValue = 0;
+      io.sioTransmitPending = 0;
     }
+    pollSioInterrupt();
     return;
   }
 
@@ -264,7 +276,11 @@ auto Peripheral::writeHalf(u32 address, u32 value) -> void {
     return;
   }
 
-  if(address == 0x1f80'105e) { io.sioBaudrateReloadValue = data; return; }
+  if(address == 0x1f80'105e) {
+    io.sioBaudrateReloadValue = data;
+    io.sioBaudrateTimer = sioBaudrateReload();
+    return;
+  }
 
   debug(unhandled, "Peripheral::writeHalf(", hex(address, 8L), ", ", hex(data, 4L), ")");
 }

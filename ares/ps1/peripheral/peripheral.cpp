@@ -43,10 +43,39 @@ auto Peripheral::pollInterrupt() -> void {
   interrupt.drive(Interrupt::Peripheral, io.interruptRequest);
 }
 
+auto Peripheral::sioStatus() const -> u32 {
+  n32 data;
+  data.bit( 0)     = !io.sioTransmitPending;
+  data.bit( 2)     = !io.sioTransmitPending;
+  data.bit( 9)     = io.sioInterruptRequest;
+  data.bit(11, 25) = io.sioBaudrateTimer;
+  return data;
+}
+
+auto Peripheral::sioBaudrateReload() const -> u32 {
+  return max(1u, (u32)io.sioBaudrateReloadValue >> 1);
+}
+
+auto Peripheral::stepSioBaudrateTimer(u32 clocks) -> void {
+  if(!io.sioMode.bit(0, 1)) return;
+  if(clocks < io.sioBaudrateTimer) {
+    io.sioBaudrateTimer -= clocks;
+    return;
+  }
+  u32 reload = sioBaudrateReload();
+  io.sioBaudrateTimer = reload - (clocks - io.sioBaudrateTimer) % reload;
+}
+
+auto Peripheral::pollSioInterrupt() -> void {
+  if(io.sioControl.bit(10) && !io.sioTransmitPending) io.sioInterruptRequest = 1;
+  interrupt.drive(Interrupt::SIO, io.sioInterruptRequest);
+}
+
 auto Peripheral::step(u32 clocks) -> void {
   for(auto* port : {&controllerPort1, &controllerPort2}) {
     if(port->device && port->device->timer && *port->device->timer) port->device->step(clocks);
   }
+  stepSioBaudrateTimer(clocks);
   while(clocks > 0) {
     auto pending = [&](i32 counter, bool active) {
       return active && counter > 0 ? counter : (i32)INT32_MAX;
@@ -124,6 +153,7 @@ auto Peripheral::power(bool reset) -> void {
   io.transmitFinished = 1;
   io.acknowledgeAsserted = 0;
   io.baudrateTimer = baudrateReload();
+  io.sioBaudrateTimer = sioBaudrateReload();
 }
 
 }

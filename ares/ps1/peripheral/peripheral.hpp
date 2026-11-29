@@ -29,6 +29,10 @@ struct Peripheral : Memory::Interface {
   auto stepBaudrateTimer(u32 clocks) -> u32;
   auto startTransfer() -> void;
   auto pollInterrupt() -> void;
+  auto sioStatus() const -> u32;
+  auto sioBaudrateReload() const -> u32;
+  auto stepSioBaudrateTimer(u32 clocks) -> void;
+  auto pollSioInterrupt() -> void;
 
   static constexpr s32 ackPulseWidth = 68;
   auto power(bool reset) -> void;
@@ -84,6 +88,9 @@ struct Peripheral : Memory::Interface {
     n16 sioControl;
     n16 sioInternal;
     n16 sioBaudrateReloadValue;
+    n15 sioBaudrateTimer;
+    n1  sioTransmitPending;
+    n1  sioInterruptRequest;
 
     //internal
     n8 transmitData;

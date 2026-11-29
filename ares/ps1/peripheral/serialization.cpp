@@ -26,6 +26,9 @@ auto Peripheral::serialize(serializer& s) -> void {
   s(io.sioControl);
   s(io.sioInternal);
   s(io.sioBaudrateReloadValue);
+  s(io.sioBaudrateTimer);
+  s(io.sioTransmitPending);
+  s(io.sioInterruptRequest);
   s(io.transferElapses);
   s(io.transmitData);
   s(io.receiveShift);

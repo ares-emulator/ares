@@ -1,4 +1,4 @@
-static const string SerializerVersion = "v164";
+static const string SerializerVersion = "v165";
 
 auto System::serialize(bool synchronize) -> serializer {
   if(synchronize) scheduler.enter(Scheduler::Mode::Synchronize);
