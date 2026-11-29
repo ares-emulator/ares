@@ -36,7 +36,7 @@ auto GPU::Scanout::queue() -> void {
   u32 viewWidth = viewX2 - viewX1;
   u32 viewHeight = (viewY2 - viewY1) * LineScale;
 
-  if(interleaved) self.screen->setInterlace(field);
+  if(interlace) self.screen->setInterlace(field);
   else self.screen->setProgressive(1);
   self.screen->setScale(0.25, 1.0);
   self.screen->setAspect(16.0 * activeHeight, 3.0 * activeWidth);
@@ -60,7 +60,7 @@ auto GPU::Scanout::lineStart() -> void {
   u32 row = signalY - rangeY1;
 
   bool displayField = self.io.field;
-  targetY = (signalY - activeY1) * LineScale + (interleaved ? (u32)displayField : 0);
+  targetY = (signalY - activeY1) * LineScale + (interlace ? (u32)displayField : 0);
 
   bool sourceField = self.io.displayField;
   u32 lineStartY = self.io.displayStartY;
@@ -148,7 +148,7 @@ auto GPU::Scanout::renderLine() -> void {
   u32 pixelBytes = depth == 0 ? 2 : 3;
   u32 sourceX = (sourceStartX * 2 + sourcePixel * pixelBytes) & 2047;
   u32 blank = depth == 0 ? 1u << 24 : 0u;
-  bool duplicate = !interleaved && targetY + 1 < OutputHeight;
+  bool duplicate = !interlace && targetY + 1 < OutputHeight;
   u32* row0 = outputPtr;
   u32* row1 = outputPtr + OutputPitch;
   u32 x = firstX;
@@ -196,7 +196,7 @@ alwaysinline auto GPU::Scanout::flushPixel(u32 hclock) -> void {
     u32 last = end - activeX1;
     u32 color = self.io.displayDisable ? (depth == 0 ? 1u << 24 : 0u) : prevPixelColor;
     if(last > first) {
-      if(!interleaved && targetY + 1 < OutputHeight) {
+      if(!interlace && targetY + 1 < OutputHeight) {
         for(u32 x = first; x < last; x++) {
           outputPtr[x] = color;
           outputPtr[OutputPitch + x] = color;
