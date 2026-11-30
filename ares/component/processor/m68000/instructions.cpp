@@ -1199,10 +1199,10 @@ auto M68000::instructionSCC(n4 test, EffectiveAddress to) -> void {
 
 auto M68000::instructionSTOP() -> void {
   if(supervisor()) {
-    auto sr = extension<Word>();
-    writeSR(sr);
+    //the immediate is already in the prefetch queue: STOP performs no bus cycles
+    idle(4);
+    writeSR(r.irc);
     r.stop = true;
-    prefetch();
   }
 }
 

@@ -48,11 +48,12 @@ auto M68000::supervisor() -> bool {
 }
 
 auto M68000::exception(u32 exception, u32 vector, u32 priority) -> void {
-  r.stop  = false;
-
   // register setup (+6 cyc)
   idle(6);
-  n32 pc = r.pc - 4;
+  // STOP does not prefetch, so r.pc already points to the next instruction
+  n32 pc = r.pc;
+  if(!r.stop) pc -= 4;
+  r.stop = false;
   n32 sr = readSR();
   if(!r.s) swap(r.a[7], r.sp);
   r.s = 1;
