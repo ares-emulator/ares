@@ -86,7 +86,7 @@ struct Action53 : Interface {
     if(address & 0x2000) {
       return ppu.writeCIRAM(addressCIRAM(address), data);
     }
-    if(characterRAM) return characterRAM.write(address, data);
+    if(characterRAM) return characterRAM.write(characterBank << 13 | (n13)address, data);
   }
 
   auto power() -> void override {
