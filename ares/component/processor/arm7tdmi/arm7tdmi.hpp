@@ -51,6 +51,7 @@ struct ARM7TDMI {
   auto LSL(n32, n8) -> n32;
   auto LSR(n32, n8) -> n32;
   auto MUL(n32, n32, n32) -> n32;
+  auto multiplyCarry(n32 multiplicand, n32 multiplier, n64 accumulator, bool isSigned, bool isLong) -> bool;
   auto ROR(n32, n8) -> n32;
   auto RRX(n32) -> n32;
   auto SUB(n32, n32, bool) -> n32;

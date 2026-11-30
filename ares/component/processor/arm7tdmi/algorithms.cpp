@@ -48,12 +48,70 @@ auto ARM7TDMI::MUL(n32 product, n32 multiplicand, n32 multiplier) -> n32 {
   if(multiplier >>  8 && multiplier >>  8 != 0xffffff) idle();
   if(multiplier >> 16 && multiplier >> 16 !=   0xffff) idle();
   if(multiplier >> 24 && multiplier >> 24 !=     0xff) idle();
+  n32 accumulator = product;
   product += multiplicand * multiplier;
   if(cpsr().t || opcode.bit(20)) {
+    cpsr().c = multiplyCarry(multiplicand, multiplier, accumulator, 1, 0);
     cpsr().z = product == 0;
     cpsr().n = product.bit(31);
   }
   return product;
+}
+
+//the carry flag after a multiply is documented as unpredictable, but it is the
+//last bit shifted out of the carry vector of the Booth multiplier's carry-save
+//adder array. this models that array, based on the research by zaydlang:
+//https://bmchtech.github.io/post/multiply
+auto ARM7TDMI::multiplyCarry(n32 multiplicand, n32 multiplier, n64 accumulator, bool isSigned, bool isLong) -> bool {
+  static constexpr u64 mask33 = 0x1'ffff'ffffull;
+  static constexpr u64 mask34 = 0x3'ffff'ffffull;
+  u64 md = isSigned ? u64(i64(i32(u32(multiplicand)))) & mask34 : u64(multiplicand);
+  u64 mr = isSigned ? u64(i64(i32(u32(multiplier)))) & mask34 : u64(multiplier);
+  u64 acc = accumulator;
+
+  //bit 0 of the multiplier is consumed by the initial carry vector
+  u64 sum = acc >> 1;
+  u64 carry = (mr & 1 ? ~md : 0) >> 1;
+  u64 high = acc >> 34;  //upper accumulator bits, fed in two at a time
+  u64 vector = (mr & 1 ? ~md : 0) & 1;
+  u32 shift = 1;
+  u32 iterations = 0;
+
+  do {
+    u64 low = 0;
+    for(u32 i : range(4)) {
+      u64 addend = 0;
+      u64 negate = 0;
+      switch(mr >> 2 * i & 7) {
+      case 1: case 2: addend = md; break;
+      case 3: addend = md << 1; break;
+      case 4: addend = ~(md << 1); negate = 1; break;
+      case 5: case 6: addend = ~md; negate = 1; break;
+      }
+      addend &= mask34;
+      sum &= mask33;
+      carry &= mask33;
+      u64 a = addend & mask33;
+      u64 csaSum = sum ^ carry ^ a;
+      u64 csaCarry = (sum & carry | sum & a | carry & a) << 1 | negate;
+      low |= (csaCarry & 3) << 2 * i;
+      csaSum >>= 2;
+      csaCarry >>= 2;
+      csaSum |= ((high & 1) + !(carry >> 32 & 1) + !(addend >> 33 & 1)) << 31;
+      csaCarry |= u64(!(high >> 1 & 1)) << 32;
+      high >>= 2;
+      sum = csaSum;
+      carry = csaCarry;
+    }
+    vector |= low << shift;
+    shift += 8;
+    iterations++;
+    mr &= mask33;
+    mr = (mr >> 8) | (mr >> 32 ? 0xffull << 25 : 0);
+  } while(mr != 0 && !(isSigned && mr == mask33));
+  vector |= carry << shift;
+
+  return isLong && iterations == 4 ? vector >> 63 & 1 : vector >> 31 & 1;
 }
 
 auto ARM7TDMI::ROR(n32 source, n8 shift) -> n32 {

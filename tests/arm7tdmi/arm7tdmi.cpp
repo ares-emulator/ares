@@ -266,26 +266,6 @@ auto CPU::run(const TestCase& test, bool logErrors) -> TestResult {
   //other PSR bits are not settable on real hardware
   u32 cpsrMask = ~0x0fffff00u;
 
-  //mul carry nyi (documented as "unpredictable")
-  //thumb MUL
-  if(( thumb && (test.opcode & 0b1111111111000000) == 0b0100001101000000)
-  //arm UMULL
-  || (!thumb && (test.opcode & 0b00001111111000000000000011110000) == 0b0000'0000100'0000000000000'1001'0000)
-  //arm SMLAL
-  || (!thumb && (test.opcode & 0b00001111111000000000000011110000) == 0b0000'0000111'0000000000000'1001'0000)
-  //arm UMLAL
-  || (!thumb && (test.opcode & 0b00001111111000000000000011110000) == 0b0000'0000101'0000000000000'1001'0000)
-  //arm SMULL
-  || (!thumb && (test.opcode & 0b00001111111000000000000011110000) == 0b0000'0000110'0000000000000'1001'0000)
-  //arm MLA
-  || (!thumb && (test.opcode & 0b00001111111000000000000011110000) == 0b0000'0000001'0000000000000'1001'0000)
-  //arm MUL
-  || (!thumb && (test.opcode & 0b00001111111000000000000011110000) == 0b0000'0000000'0000000000000'1001'0000)
-  ) {
-    cpsrMask &= ~(1u << 29);  //carry
-    result = skip;  //can still fail, but otherwise count as a skip
-  }
-
   //test cases for MSR to SPSR handle upper bit of mode incorrectly
   u32 spsrMask = cpsrMask & ~0x00000010;
 

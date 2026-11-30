@@ -342,12 +342,15 @@ auto ARM7TDMI::armInstructionMultiplyLong
   }
 
   n64 rd = rm * rs;
-  if(accumulate) rd += (n64)r(h) << 32 | (n64)r(l) << 0;
+  n64 accumulator = 0;
+  if(accumulate) accumulator = (n64)r(h) << 32 | (n64)r(l) << 0;
+  rd += accumulator;
 
   if(l != 15) r(l) = rd >>  0;
   if(h != 15) r(h) = rd >> 32;
 
   if(save) {
+    cpsr().c = multiplyCarry(rm, rs, accumulator, sign, 1);
     cpsr().z = rd == 0;
     cpsr().n = rd.bit(63);
   }
