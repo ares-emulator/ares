@@ -17,7 +17,9 @@ auto CPU::dmaRun() -> void {
   counter.dma += 8;
   step(8);
   dmaEdge();
+  status.dmaTransferring = 1;
   for(auto& channel : channels) channel.dmaRun();
+  status.dmaTransferring = 0;
   status.irqLock = true;
 }
 
