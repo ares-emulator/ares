@@ -69,6 +69,7 @@ struct CPU : WDC65816, Thread, PPUcounter {
 
   auto aluEdge() -> void;
   auto dmaEdge() -> void;
+  auto hdmaRequested() -> bool;
   auto joypadEdge() -> void;
 
   //irq.cpp
@@ -128,6 +129,7 @@ private:
     bool dmaPending = 0;
     bool hdmaPending = 0;
     bool hdmaMode = 0;  //0 = init, 1 = run
+    bool dmaTransferring = 0;  //inside the DMA channel loop; never set across an instruction, so not serialized
 
     u32  autoJoypadCounter = 33;  //state machine; 4224 / 128 = 33 (inactive)
 
