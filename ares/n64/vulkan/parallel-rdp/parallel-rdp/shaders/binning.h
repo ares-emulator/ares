@@ -50,7 +50,7 @@ ivec4 madd_32_64(ivec4 a, int b, int c, out ivec4 hi_bits)
 	imulExtended(a, ivec4(b), hi, lo);
 	uvec4 carry;
 	lo = ivec4(uaddCarry(lo, uvec4(c), carry));
-	hi += ivec4(carry);
+	hi += ivec4(carry) + ivec4(c >> 31);
 	hi_bits = hi;
 	return lo;
 }
