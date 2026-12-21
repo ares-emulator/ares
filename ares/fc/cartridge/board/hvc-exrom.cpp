@@ -10,6 +10,7 @@ struct HVC_ExROM : Interface {  //MMC5
   Memory::Readable<n8> programROM;
   Memory::Writable<n8> programRAM;
   Memory::Readable<n8> characterROM;
+  Memory::Writable<n8> characterRAM;
   Memory::Writable<n8> exram;
   Node::Audio::Stream stream;
 
@@ -136,6 +137,7 @@ struct HVC_ExROM : Interface {  //MMC5
     Interface::load(programROM, "program.rom");
     Interface::load(programRAM, "save.ram");
     Interface::load(characterROM, "character.rom");
+    Interface::load(characterRAM, "character.ram");
     exram.allocate(1_KiB);
 
     stream = cartridge.node->append<Node::Audio::Stream>("MMC5");
@@ -145,6 +147,7 @@ struct HVC_ExROM : Interface {  //MMC5
 
   auto save() -> void override {
     Interface::save(programRAM, "save.ram");
+    Interface::save(characterRAM, "character.ram");
   }
 
   auto unload() -> void override {
@@ -634,6 +637,13 @@ struct HVC_ExROM : Interface {  //MMC5
     unreachable;
   }
 
+  //no licensed ExROM board has CHR-RAM, but the MMC5 drives its CHR address lines the
+  //same either way, so a cartridge may fit RAM in place of ROM (iNES/NES 2.0 CHR size 0)
+  auto readCharacter(n32 address) -> n8 {
+    if(characterRAM) return characterRAM.read(address);
+    return characterROM.read(address);
+  }
+
   auto characterVsplitAddress(n32 address) -> n32 {
     return vsplitBank << 12 | address & 0x0ff8 | vsplitVoffset & 7;
   }
@@ -655,7 +665,7 @@ struct HVC_ExROM : Interface {  //MMC5
     if(inFrame == false) {
       vsplitFetch = 0;
       if(address & 0x2000) return readCIRAM(address);
-      return characterROM.read(characterActive ? characterBackgroundAddress(address) : characterSpriteAddress(address));
+      return readCharacter(characterActive ? characterBackgroundAddress(address) : characterSpriteAddress(address));
     }
 
     n1 backgroundFetch = (hcounter < 256 || hcounter >= 320);
@@ -679,10 +689,10 @@ struct HVC_ExROM : Interface {  //MMC5
       data = readCIRAM(address);
       if(backgroundFetch && exramMode == 1) data = exattr;
     } else {
-      if(vsplitFetch) data = characterROM.read(characterVsplitAddress(address));
-      else if(sprite8x16 ? backgroundFetch : characterActive) data = characterROM.read(characterBackgroundAddress(address));
-      else data = characterROM.read(characterSpriteAddress(address));
-      if(backgroundFetch && exramMode == 1) data = characterROM.read(exbank << 12 | (n12)address);
+      if(vsplitFetch) data = readCharacter(characterVsplitAddress(address));
+      else if(sprite8x16 ? backgroundFetch : characterActive) data = readCharacter(characterBackgroundAddress(address));
+      else data = readCharacter(characterSpriteAddress(address));
+      if(backgroundFetch && exramMode == 1) data = readCharacter(exbank << 12 | (n12)address);
     }
 
     hcounter += 2;
@@ -696,7 +706,11 @@ struct HVC_ExROM : Interface {  //MMC5
       case 1: return ppu.writeCIRAM(0x0400 | (n10)address, data);
       case 2: exram[(n10)address] = data; break;
       }
+      return;
     }
+
+    //CPU writes through $2007 use the bank set chosen as for reads outside of rendering
+    if(characterRAM) characterRAM.write(characterActive ? characterBackgroundAddress(address) : characterSpriteAddress(address), data);
   }
 
   auto power() -> void override {
@@ -708,6 +722,7 @@ struct HVC_ExROM : Interface {  //MMC5
 
   auto serialize(serializer& s) -> void override {
     s(programRAM);
+    s(characterRAM);
     s(exram);
     s(pulse1);
     s(pulse2);
