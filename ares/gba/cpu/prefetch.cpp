@@ -1,22 +1,24 @@
-auto CPU::prefetchSync(u32 mode, n32 address) -> void {
+auto CPU::prefetchSync(n32 address) -> void {
   if(prefetch.wait == 1) step(1);
 
-  n32 size = (mode & Word) ? 4 : 2;
+  if(!wait.prefetch) return;
   prefetch.stopped = false;
   prefetch.ahead = false;
-  prefetch.addr = address + size;
-  prefetch.load = address + size;
+  prefetch.addr = address + 2;
+  prefetch.load = address + 2;
   prefetch.wait = waitCartridge(prefetch.load, true);
 }
 
 auto CPU::prefetchStep(u32 clocks) -> void {
   step(clocks);
-  if(!wait.prefetch || prefetch.stopped) return;
+  if(prefetch.stopped) return;
 
   while(clocks--) {
     if(prefetch.full()) {
       prefetch.stopped = true;
       prefetch.ahead = false;
+      context.burstActive = false;
+      cartridge.mrom.burst = false;
       break;
     }
     prefetch.ahead = true;
@@ -25,6 +27,13 @@ auto CPU::prefetchStep(u32 clocks) -> void {
       cartridge.startBurst(prefetch.load);  //todo: only start burst when necessary
       prefetch.slot[prefetch.load >> 1 & 7] = cartridge.readRom<false>(prefetch.load);
       prefetch.load += 2;
+      if(!wait.prefetch) {
+        prefetch.stopped = true;
+        prefetch.ahead = false;
+        context.burstActive = false;
+        cartridge.mrom.burst = false;
+        break;
+      }
     }
     prefetch.wait = waitCartridge(prefetch.load, true);
   }
@@ -33,6 +42,10 @@ auto CPU::prefetchStep(u32 clocks) -> void {
 auto CPU::prefetchReset() -> void {
   if(prefetch.wait == 1) step(1);
 
+  if(!prefetch.stopped) {
+    context.burstActive = false;
+    cartridge.mrom.burst = false;
+  }
   prefetch.stopped = true;
   prefetch.ahead = false;
   prefetch.wait = 0;
