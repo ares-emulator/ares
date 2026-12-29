@@ -29,6 +29,7 @@ auto VI::serialize(serializer& s) -> void {
   s(io.xsubpixel);
   s(io.yscale);
   s(io.ysubpixel);
+  s(io.testAddr);
   s(io.vcounter);
   s(io.field);
   s(io.leapCounter);

@@ -92,6 +92,11 @@ auto VI::readWord(u32 address, Thread& thread) -> u32 {
     data.bit(16,27) = io.ysubpixel;
   }
 
+  if(address == 14) {
+    //VI_TEST_ADDR
+    data = io.testAddr;
+  }
+
   debugger.io(Read, address, data);
   return data;
 }
@@ -190,6 +195,11 @@ auto VI::writeWord(u32 address, u32 data_, Thread& thread) -> void {
     //VI_Y_SCALE
     io.yscale    = data.bit( 0,11);
     io.ysubpixel = data.bit(16,27);
+  }
+
+  if(address == 14) {
+    //VI_TEST_ADDR
+    io.testAddr = data;
   }
 
   debugger.io(Write, address, data);
