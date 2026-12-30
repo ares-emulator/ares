@@ -60,6 +60,7 @@ struct VI : Thread, Memory::RCP<VI> {
     n12 xsubpixel;
     n12 yscale;
     n12 ysubpixel;
+    n7  testAddr;
 
   //internal:
     n9  vcounter;
