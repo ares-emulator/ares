@@ -110,10 +110,10 @@ jobs:
         TARGET_PRESET: ${{ matrix.platform.target-cmake-preset }}
     - name: "Start FreeBSD VM"
       if: matrix.platform.name == 'freebsd'
-      uses: cross-platform-actions/action@e0b9770014ba65d5e0815f15b74031c3a635f641
+      uses: cross-platform-actions/action@db61eca8a6cb4d8310b1822dc596b86eac820d4e
       with:
         operating_system: freebsd
-        version: '15.1'
+        version: '15.2'
     - name: "Install FreeBSD Dependencies"
       if: matrix.platform.name == 'freebsd'
       run: |
