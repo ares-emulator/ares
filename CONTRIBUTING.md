@@ -1,4 +1,4 @@
-# Ares Contribution Guidelines
+# ares Contribution Guidelines
 
 All contributors to _ares_ are expected to follow these guidelines.
 
