@@ -52,13 +52,14 @@ struct CPU : ARM7TDMI, Thread, IO {
   auto power() -> void;
 
   //prefetch.cpp
-  auto prefetchSync(u32 mode, n32 address) -> void;
+  auto prefetchSync(n32 address) -> void;
   auto prefetchStep(u32 clocks) -> void;
   auto prefetchReset() -> void;
   auto prefetchRead() -> n16;
 
   //bus.cpp
   auto sleep() -> void override;
+  auto fetchROM(u32 mode, n32 address) -> n32;
   template<bool isDMA, bool UseDebugger> auto getBus(u32 mode, n32 address) -> n32;
   auto get(u32 mode, n32 address) -> n32 override;
   auto getDMA(u32 mode, n32 address) -> n32;

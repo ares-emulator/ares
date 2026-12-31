@@ -5,6 +5,24 @@ auto CPU::sleep() -> void {
   }
 }
 
+auto CPU::fetchROM(u32 mode, n32 address) -> n32 {
+  if(mode & Word) {
+    n32 word = 0;
+    word |= (n16)fetchROM(Half, address & ~2) <<  0;
+    word |= (n16)fetchROM(Half, address |  2) << 16;
+    return word;
+  }
+
+  n16 half;
+  if((address & 0x1fffe) && address == prefetch.addr && (!prefetch.empty() || prefetch.ahead)) {
+    half = prefetchRead();
+  } else {
+    prefetchSync(address);
+    half = readROM<false>(Half, address);
+  }
+  return half << 0 | half << 16;
+}
+
 template <bool IsDMA, bool UseDebugger>
 inline auto CPU::getBus(u32 mode, n32 address) -> n32 {
   if constexpr(!UseDebugger) context.romAccess = false;
@@ -40,20 +58,10 @@ inline auto CPU::getBus(u32 mode, n32 address) -> n32 {
     if constexpr(UseDebugger) return readROM<true>(mode, address);
     context.burstActive = checkBurst<IsDMA>(mode);
     context.romAccess = true;
-    if(mode & Prefetch) {
-      if((address & 0x1fffe) && wait.prefetch && address == prefetch.addr && (!prefetch.empty() || prefetch.ahead)) {
-        prefetchStep(1);
-        word = prefetchRead();
-        if(mode & Word) {
-          word |= prefetchRead() << 16;
-        } else {
-          word |= word << 16;
-        }
-      } else {
-        if(mode & Word) address &= ~3;  //prevents misaligned PC from reading incorrect values
-        prefetchSync(mode, address);
-        word = readROM<false>(mode, address);
-      }
+    if(mode & Prefetch && !(mode & Word && address & 3)) {
+      n32 clock = context.clock;
+      word = fetchROM(mode, address);
+      if(clock == context.clock) prefetchStep(1);  //ensure fetches always take at least 1 cycle
     } else {
       if constexpr(IsDMA) dmac.romBurst = true;
       prefetchReset();
